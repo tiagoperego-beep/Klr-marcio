@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Keller Engenharia - Sistema de RDO</title>
+    <style>
+        :root {
+            --primary: #004080; /* Azul Keller */
+            --secondary: #f4b400; /* Amarelo Destaque */
+            --bg: #f5f7fa;
+            --surface: #ffffff;
+            --text: #333;
+            --danger: #d9534f;
+            --success: #5cb85c;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: auto; background: var(--surface); padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        
+        h1, h2 { color: var(--primary); border-bottom: 2px solid var(--primary); padding-bottom: 5px; }
+        
+        .nav-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid #ccc; padding-bottom: 10px; }
+        .tab-btn { padding: 10px 20px; border: none; background: #eee; cursor: pointer; border-radius: 5px; font-weight: bold; }
+        .tab-btn.active { background: var(--primary); color: white; }
+
+        .form-group { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        input, select, button { padding: 10px; border-radius: 5px; border: 1px solid #ccc; }
+        
+        .btn { cursor: pointer; border: none; font-weight: bold; transition: 0.3s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .btn:hover { opacity: 0.8; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 12px; border: 1px solid #ddd; text-align: left; }
+        th { background: var(--primary); color: white; }
+        tr:nth-child(even) { background: #f9f9f9; }
+
+        .card { background: #fefefe; border: 1px solid #eee; padding: 15px; border-radius: 8px; margin-bottom: 10px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div style="text-align: center; margin-bottom: 20px;">
+        <h1 style="border:none;">KELLER ENGENHARIA</h1>
+        <p>Sistema Integrado de Gestão de Obras e Equipe</p>
+    </div>
+
+    <div class="nav-tabs">
+        <button class="tab-btn active" onclick="showTab('tabRDO')">Relatório Diário (RDO)</button>
+        <button class="tab-btn" onclick="showTab('tabEquipe')">Equipe</button>
+        <button class="tab-btn" onclick="showTab('tabConfig')">Configurações/Obras</button>
+    </div>
+
+    <div id="tabRDO" class="tab-content">
+        <h2>Lançamento Diário</h2>
+        <div class="form-group">
+            <label>Selecione a Obra:</label>
+            <select id="rdoObraSelect" onchange="renderRDO()"></select>
+            <button class="btn btn-success" onclick="exportToExcel()">Exportar CSV (Excel)</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Funcionário</th>
+                    <th>Entrada</th>
+                    <th>Saída</th>
+                    <th>H. Extras</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="rdoTableBody"></tbody>
+        </table>
+    </div>
+
+    <div id="tabEquipe" class="tab-content hidden">
+        <h2>Gestão de Funcionários</h2>
+        <div class="form-group">
+            <input type="text" id="cfgFuncNome" placeholder="Nome Completo">
+            <input type="text" id="cfgFuncCargo" placeholder="Cargo (Ex: Eletricista)">
+            <select id="cfgFuncObraSelect"></select>
+            <button class="btn btn-primary" onclick="addFunc()">Adicionar à Equipe</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Nome</th>
+                    <th>Cargo</th>
+                    <th>Obra Alocada</th>
+                    <th>Ação</th>
+                </tr>
+            </thead>
+            <tbody id="cfgEquipeTableBody"></tbody>
+        </table>
+    </div>
+
+    <div id="tabConfig" class="tab-content hidden">
+        <h2>Cadastro de Obras</h2>
+        <div class="form-group">
+            <input type="text" id="cfgObraNome" placeholder="Nome da Obra">
+            <input type="text" id="cfgObraDono" placeholder="Cliente/Dono">
+            <button class="btn btn-primary" onclick="addObra()">Cadastrar Obra</button>
+        </div>
+        <div id="listaObrasConfig"></div>
+    </div>
+</div>
+
+<script>
+    // SEU SCRIPT MELHORADO
+    let DB = JSON.parse(localStorage.getItem('keller_db')) || {
+        obras: [],
+        funcionarios: [],
+        rdo: {}
+    };
+
+    function sync() {
+        localStorage.setItem('keller_db', JSON.stringify(DB));
+        renderAll();
+    }
+
+    function showTab(tabId) {
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(tabId).classList.remove('hidden');
+        event.currentTarget.classList.add('active');
+    }
+
+    // --- OBRAS ---
+    function addObra() {
+        const nome = document.getElementById('cfgObraNome').value.trim();
+        const dono = document.getElementById('cfgObraDono').value.trim();
+        if (!nome || !dono) return alert("Preencha os campos da obra");
+        DB.obras.push({ nome, dono });
+        document.getElementById('cfgObraNome').value = "";
+        document.getElementById('cfgObraDono').value = "";
+        sync();
+    }
+
+    function removeObra(i) {
+        if(confirm("Excluir obra removerá os vínculos. Confirmar?")) {
+            DB.obras.splice(i, 1);
+            sync();
+        }
+    }
+
+    // --- FUNCIONÁRIOS ---
+    function addFunc() {
+        const nome = document.getElementById('cfgFuncNome').value.trim();
+        const cargo = document.getElementById('cfgFuncCargo').value.trim();
+        const obra = document.getElementById('cfgFuncObraSelect').value;
+        if (!nome || !cargo || !obra) return alert("Preencha todos os dados do funcionário");
+        DB.funcionarios.push({ nome, cargo, obra });
+        document.getElementById('cfgFuncNome').value = "";
+        document.getElementById('cfgFuncCargo').value = "";
+        sync();
+    }
+
+    function removeFunc(i) {
+        DB.funcionarios.splice(i, 1);
+        sync();
+    }
+
+    // --- RDO ---
+    function updateRDO(nome, campo, valor) {
+        const obra = document.getElementById('rdoObraSelect').value;
+        if (!obra) return;
+        if (!DB.rdo[obra]) DB.rdo[obra] = {};
+        if (!DB.rdo[obra][nome]) {
+            DB.rdo[obra][nome] = { entrada: "07:00", saida: "17:00", extras: 0, status: "Presente" };
+        }
+        DB.rdo[obra][nome][campo] = valor;
+        localStorage.setItem('keller_db', JSON.stringify(DB)); // Sync silencioso
+    }
+
+    // --- RENDER ---
+    function renderAll() {
+        const rdoSelect = document.getElementById('rdoObraSelect');
+        const cfgSelect = document.getElementById('cfgFuncObraSelect');
+
+        const options = DB.obras.length === 0 ? '<option value="">Cadastre uma obra</option>' : 
+            DB.obras.map(o => `<option value="${o.nome}">${o.nome}</option>`).join('');
+        
+        rdoSelect.innerHTML = options;
+        cfgSelect.innerHTML = options;
+
+        document.getElementById('listaObrasConfig').innerHTML = DB.obras.map((o, i) => `
+            <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+                <span><strong>${o.nome}</strong> (${o.dono})</span>
+                <button class="btn btn-danger" onclick="removeObra(${i})">Excluir</button>
+            </div>
+        `).join('');
+
+        document.getElementById('cfgEquipeTableBody').innerHTML = DB.funcionarios.map((f, i) => `
+            <tr>
+                <td>${f.nome}</td>
+                <td>${f.cargo}</td>
+                <td>${f.obra}</td>
+                <td><button class="btn btn-danger" onclick="removeFunc(${i})">Remover</button></td>
+            </tr>
+        `).join('');
+
+        renderRDO();
+    }
+
+    function renderRDO() {
+        const obra = document.getElementById('rdoObraSelect').value;
+        const table = document.getElementById('rdoTableBody');
+        if (!obra) { table.innerHTML = '<tr><td colspan="5">Nenhuma obra selecionada</td></tr>'; return; }
+
+        const equipe = DB.funcionarios.filter(f => f.obra === obra);
+        table.innerHTML = equipe.map(f => {
+            const r = (DB.rdo[obra] && DB.rdo[obra][f.nome]) ? DB.rdo[obra][f.nome] : 
+                      { entrada: "07:00", saida: "17:00", extras: 0, status: "Presente" };
+            return `
+            <tr>
+                <td>${f.nome}</td>
+                <td><input type="time" value="${r.entrada}" onchange="updateRDO('${f.nome}','entrada',this.value)"></td>
+                <td><input type="time" value="${r.saida}" onchange="updateRDO('${f.nome}','saida',this.value)"></td>
+                <td><input type="number" style="width:50px" value="${r.extras}" onchange="updateRDO('${f.nome}','extras',this.value)"></td>
+                <td>
+                    <select onchange="updateRDO('${f.nome}','status',this.value)">
+                        <option ${r.status=='Presente'?'selected':''}>Presente</option>
+                        <option ${r.status=='Falta'?'selected':''}>Falta</option>
+                        <option ${r.status=='Parcial'?'selected':''}>Parcial</option>
+                    </select>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    function exportToExcel() {
+        const obra = document.getElementById('rdoObraSelect').value;
+        if (!obra || !DB.rdo[obra]) return alert("Sem dados para exportar");
+        let csv = "Nome;Entrada;Saida;Extras;Status\n";
+        Object.entries(DB.rdo[obra]).forEach(([nome, r]) => {
+            csv += `${nome};${r.entrada};${r.saida};${r.extras};${r.status}\n`;
+        });
+        const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `RDO_Keller_${obra}.csv`;
+        link.click();
+    }
+
+    window.onload = renderAll;
+</script>
+
+</body>
+</html>
